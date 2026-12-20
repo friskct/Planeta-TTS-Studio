@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planeta TTS Studio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230071e3'/%3E%3Cpath d='M16 6a4 4 0 0 0-4 4v6a4 4 0 0 0 8 0v-6a4 4 0 0 0-4-4Z' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3Cpath d='M9 15a7 7 0 0 0 14 0M16 22v4' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="toolbar">
+    <div class="toolbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" x2="12" y1="19" y2="22"/>
+          </svg>
+        </span>
+        <span class="brand-name">Planeta TTS Studio</span>
+      </div>
+
+      <nav class="segmented" role="tablist" aria-label="작업 단계">
+        <button id="tab-record" class="seg-btn" role="tab" type="button" aria-selected="true" aria-controls="panel-record" data-tab="record">1. 녹음</button>
+        <button id="tab-train" class="seg-btn" role="tab" type="button" aria-selected="false" aria-controls="panel-train" data-tab="train" tabindex="-1">2. 학습</button>
+        <button id="tab-broadcast" class="seg-btn" role="tab" type="button" aria-selected="false" aria-controls="panel-broadcast" data-tab="broadcast" tabindex="-1">3. 송출</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="diagBanner" class="diag-banner" hidden aria-live="polite"></div>
+
+    <!-- 1. 녹음 -->
+    <section id="panel-record" class="panel" role="tabpanel" aria-labelledby="tab-record">
+      <div class="section-head">
+        <div>
+          <h1>음성 녹음 스튜디오</h1>
+          <p class="subtitle">대사와 억양 가이드를 따라 읽으면 학습용 WAV와 목록이 자동 저장됩니다.</p>
+        </div>
+        <span class="pill">자동 저장 · 이어하기</span>
+      </div>
+
+      <article class="card mic-card">
+        <div class="card-row">
+          <div class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+            <h2>마이크 입력 &amp; 실시간 볼륨</h2>
+          </div>
+          <div class="mic-controls">
+            <select id="micSelect" class="select" aria-label="마이크 입력 장치"></select>
+            <button id="micRefreshBtn" class="btn btn-secondary btn-sm" type="button">새로고침</button>
+          </div>
+        </div>
+
+        <div class="meter-block">
+          <div class="meter-meta">
+            <span id="micStatus" class="status-label status-muted">대기 중</span>
+            <span id="micDb" class="mono">-- dB</span>
+          </div>
+          <div class="meter-track" role="meter" aria-label="마이크 입력 레벨" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60" id="micMeter">
+            <div class="meter-zone" aria-hidden="true"></div>
+            <div id="meterFill" class="meter-fill"></div>
+            <div class="meter-tick tick-12" aria-hidden="true"></div>
+            <div class="meter-tick tick-3" aria-hidden="true"></div>
+          </div>
+          <div class="meter-scale" aria-hidden="true">
+            <span>-60 dB</span>
+            <span class="scale-12">-12</span>
+            <span class="scale-3">-3</span>
+            <span>0 dB</span>
+          </div>
+        </div>
+
+        <div id="micError" class="callout callout-error" hidden role="alert"></div>
+
+        <div class="callout callout-warn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
+            <path d="M12 9v4"/>
+            <path d="M12 17h.01"/>
+          </svg>
+          <span>리버브·에코·BGM을 모두 끈 원본 마이크를 사용하세요. (권장 구간: -12 ~ -3 dB)</span>
+        </div>
+      </article>
+
+      <article class="card prompt-card">
+        <div class="prompt-head">
+          <div class="prompt-badges">
+            <span id="categoryBadge" class="badge badge-accent">감정 대표</span>
+            <span id="emotionBadge" class="badge badge-neutral" hidden></span>
+          </div>
+          <div class="prompt-right">
+            <span id="doneBadge" class="badge badge-ok" hidden>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+              녹음 완료
+            </span>
+            <span id="indexLabel" class="index-label mono">1 / 200</span>
+          </div>
+        </div>
+
+        <div class="guide-box">
+          <span class="guide-title">억양 가이드</span>
+          <p id="guideText" class="guide-text"></p>
+        </div>
+
+        <div class="script-stage">
+          <p id="scriptText" class="script-text"></p>
+          <p class="script-hint">Space 키로 녹음 시작 / 정지 · ← / → 문장 이동 · 말하기 앞뒤로 0.3초 여유</p>
+        </div>
+
+        <div id="recordFeedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
+        <div class="controls">
+          <button id="prevBtn" class="btn btn-secondary" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m15 18-6-6 6-6"/>
+            </svg>
+            이전
+          </button>
+
+          <button id="recordBtn" class="btn btn-primary" type="button" aria-pressed="false">
+            <span id="recordBtnIcon" class="rec-dot" aria-hidden="true"></span>
+            <span id="recordBtnLabel">녹음 시작</span>
+          </button>
+
+          <button id="playBtn" class="btn btn-secondary" type="button" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="6 3 20 12 6 21 6 3"/>
+            </svg>
+            <span id="playBtnLabel">다시 듣기</span>
+          </button>
+
+          <button id="deleteRecBtn" class="btn btn-secondary" type="button" disabled>삭제</button>
+
+          <button id="nextBtn" class="btn btn-secondary" type="button">
+            다음
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m9 18 6-6-6-6"/>
+            </svg>
+          </button>
+        </div>
+
+        <audio id="playbackAudio" preload="none"></audio>
+
+        <div class="progress-wrap">
+          <div class="switch-row">
+            <label class="switch-label" for="autoAdvanceToggle">정상 녹음 후 자동 다음 문장</label>
+            <input id="autoAdvanceToggle" type="checkbox" role="switch" class="switch">
+          </div>
+          <div class="jump-bar">
+            <select id="sentenceJumpSelect" class="select select-sm" aria-label="문장 이동"></select>
+            <button id="jumpUndoneBtn" class="btn btn-secondary btn-sm" type="button">다음 미녹음</button>
+          </div>
+          <div class="progress-meta">
+            <span id="progressLabel">완료 0 / 200</span>
+            <span id="progressPct" class="mono">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- 2. 학습 -->
+    <section id="panel-train" class="panel" role="tabpanel" aria-labelledby="tab-train" hidden>
+      <div class="section-head">
+        <div>
+          <h1>로컬 모델 학습</h1>
+          <p class="subtitle">녹음한 데이터로 내 PC의 GPU에서 직접 목소리 모델을 학습합니다.</p>
+        </div>
+        <div class="mic-controls">
+          <span id="trainEngineBadge" class="badge badge-neutral">○ 엔진 확인 중</span>
+          <button id="engineRestartBtn" class="btn btn-secondary btn-sm" type="button" hidden>엔진 재시작</button>
+        </div>
+      </div>
+
+      <article class="card">
+        <h2 class="block-title">환경 &amp; 데이터 진단</h2>
+        <ul id="trainDiagList" class="diag-list"></ul>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <span class="stat-label">녹음 완료 문장</span>
+            <span id="trainDoneCount" class="stat-value mono">0 / 200</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">학습 사용 문장</span>
+            <span id="trainUsableCount" class="stat-value mono">0문장</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">총 녹음 길이</span>
+            <span id="trainDuration" class="stat-value mono">0.0분</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">예상 소요 시간</span>
+            <span id="trainEstimate" class="stat-value mono">약 5분</span>
+          </div>
+        </div>
+        <div id="trainPrereqWarn" class="callout callout-warn" hidden></div>
+      </article>
+
+      <article class="card">
+        <div class="card-row">
+          <h2>내 목소리 학습</h2>
+          <span id="trainElapsed" class="mono index-label" hidden>0초</span>
+        </div>
+
+        <div class="field-row">
+          <label class="field-label" for="voiceNameInput">목소리 이름</label>
+          <input id="voiceNameInput" class="input" type="text" maxlength="30" placeholder="예: 플래네타 기본 목소리">
+        </div>
+
+        <details class="advanced-box">
+          <summary>고급 설정 (기본값 권장)</summary>
+          <div class="advanced-grid">
+            <label class="field-row">
+              <span class="field-label">SoVITS epoch (1~25)</span>
+              <input id="sovitsEpochsInput" class="input mono" type="number" min="1" max="25" value="8">
+            </label>
+            <label class="field-row">
+              <span class="field-label">GPT epoch (1~50)</span>
+              <input id="gptEpochsInput" class="input mono" type="number" min="1" max="50" value="15">
+            </label>
+            <label class="field-row">
+              <span class="field-label">Batch 크기 (1~16)</span>
+              <input id="batchSizeInput" class="input mono" type="number" min="1" max="16" value="4">
+            </label>
+          </div>
+        </details>
+
+        <div class="speak-actions">
+          <button id="trainStartBtn" class="btn btn-primary" type="button">내 목소리 학습 시작</button>
+          <button id="trainStopBtn" class="btn btn-secondary" type="button" hidden>학습 중지</button>
+        </div>
+
+        <div id="trainError" class="callout callout-error" hidden role="alert"></div>
+
+        <ul id="trainSteps" class="step-list">
+          <li class="step-item" data-step="clean">○ 음성 정리</li>
+          <li class="step-item" data-step="align">○ 발음 정렬</li>
+          <li class="step-item" data-step="train">○ 음색·억양 학습</li>
+          <li class="step-item" data-step="done">○ 완료</li>
+        </ul>
+
+        <div id="trainProgressWrap" class="progress-wrap" hidden>
+          <div class="progress-meta">
+            <span id="trainProgressLabel">학습 진행률</span>
+            <span id="trainProgressPct" class="mono">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="trainProgressFill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <p id="trainDetail" class="helper-text" hidden></p>
+        <p id="trainLogTail" class="log-tail mono" hidden></p>
+      </article>
+
+      <article id="trainResultCard" class="card" hidden>
+        <div class="card-row">
+          <h2>학습 완료</h2>
+          <span id="trainResultName" class="badge badge-ok"></span>
+        </div>
+        <p class="helper-text">아래 버튼으로 학습된 목소리를 미리 들어 보거나 바로 방송 송출에 적용할 수 있어요.</p>
+        <div class="speak-actions">
+          <button id="trainPreviewBtn" class="btn btn-secondary" type="button">테스트 문장 미리듣기</button>
+          <button id="trainApplyBtn" class="btn btn-secondary" type="button">3. 방송 송출에 적용</button>
+        </div>
+        <div id="trainResultMsg" class="feedback" hidden role="status"></div>
+      </article>
+
+      <article id="voiceListCard" class="card">
+        <div class="card-row">
+          <h2>저장된 목소리</h2>
+          <button id="useBaseVoiceBtn" class="btn btn-secondary btn-sm" type="button">기본 모델로 되돌리기</button>
+        </div>
+        <p id="voiceEmpty" class="helper-text">아직 저장된 목소리 모델이 없어요. 위에서 학습을 완료하면 여기에 표시됩니다.</p>
+        <ul id="voiceList" class="voice-list"></ul>
+        <audio id="trainPreviewAudio" controls hidden></audio>
+        <div id="voiceListMsg" class="feedback" hidden role="status"></div>
+      </article>
+    </section>
+
+    <!-- 3. 송출 (Live Deck 최우선 레이아웃) -->
+    <section id="panel-broadcast" class="panel" role="tabpanel" aria-labelledby="tab-broadcast" hidden>
+      <div class="section-head">
+        <div>
+          <h1>OBS 실시간 방송 송출</h1>
+          <p class="subtitle">입력창에 대사를 적고 Enter를 누르면 방송에 실시간 음성과 자막이 송출됩니다.</p>
+        </div>
+        <span id="obsStatusBadge" class="badge badge-neutral">○ OBS 미연결</span>
+      </div>
+
+      <div id="broadcastAlert" class="callout callout-error" hidden role="alert"></div>
+
+      <!-- Card 1: 실시간 말하기 (최상단) -->
+      <article class="card">
+        <div class="card-row">
+          <div class="card-title">
+            <h2>실시간 말하기</h2>
+            <span id="noOutputWarn" class="badge badge-warn" hidden>▲ 소리가 나갈 곳이 없어요</span>
+          </div>
+          <div class="switch-inline">
+            <label class="switch-label" for="alwaysOnTopToggle">항상 위 고정</label>
+            <input id="alwaysOnTopToggle" type="checkbox" role="switch" class="switch">
+          </div>
+        </div>
+        <p id="desktopHint" class="helper-text" hidden>항상 위 고정과 글로벌 단축키는 데스크톱 창에서만 사용 가능해요.</p>
+
+        <div class="field-row">
+          <span class="field-label">감정 프리셋 (숫자키 1~5)</span>
+          <div id="emotionGroup" class="emotion-grid" role="group" aria-label="감정 프리셋"></div>
+        </div>
+
+        <div class="mic-controls">
+          <p id="engineInfoText" class="helper-text">엔진 상태 확인 중...</p>
+          <button id="bcEngineRestartBtn" class="btn btn-secondary btn-sm" type="button" hidden>엔진 재시작</button>
+        </div>
+        <p id="activeVoiceText" class="helper-text" hidden></p>
+
+        <div class="speak-area">
+          <textarea id="speakInput" class="textarea" rows="3" maxlength="300" placeholder="방송에 송출할 대사를 입력하세요 (Enter 즉시 송출, Shift+Enter 줄바꿈)"></textarea>
+          <div id="dictPreview" class="preview-line" hidden></div>
+        </div>
+
+        <div class="speak-actions">
+          <button id="speakBtn" class="btn btn-primary" type="button">송출 (Enter)</button>
+          <button id="stopBtn" class="btn btn-danger" type="button">말 끊기 (Esc)</button>
+        </div>
+
+        <div id="speakError" class="callout callout-error" hidden role="alert"></div>
+
+        <div class="live-status">
+          <div class="live-row">
+            <span class="live-label">지금 말하는 중</span>
+            <span id="currentSpeaking" class="live-value">대기 중</span>
+          </div>
+          <div id="queueWrap" class="live-row" hidden>
+            <span class="live-label">대기 큐</span>
+            <ul id="queueList" class="queue-list"></ul>
+          </div>
+        </div>
+      </article>
+
+      <!-- Card 2: 자주 쓰는 멘트 -->
+      <article class="card">
+        <div class="card-row">
+          <h2 class="block-title">자주 쓰는 멘트</h2>
+          <span class="helper-text">클릭 즉시 송출 (최대 20개)</span>
+        </div>
+        <div id="quickPhraseList" class="quick-grid"></div>
+        <form id="quickAddForm" class="quick-form">
+          <input id="quickPhraseInput" class="input" type="text" maxlength="150" placeholder="자주 쓰는 멘트 추가 (예: 구독 감사합니다!)" aria-label="자주 쓰는 멘트">
+          <button class="btn btn-secondary" type="submit">추가</button>
+        </form>
+        <div id="quickError" class="callout callout-error" hidden role="alert"></div>
+      </article>
+
+      <!-- Card 3: 히스토리 + 발음 치환 사전 -->
+      <div class="two-col">
+        <article class="card">
+          <h2 class="block-title">최근 송출 히스토리</h2>
+          <p id="historyEmpty" class="helper-text">아직 송출한 문장이 없어요.</p>
+          <ul id="historyList" class="history-list"></ul>
+        </article>
+
+        <article class="card">
+          <h2 class="block-title">발음 치환 사전</h2>
+          <form id="dictAddForm" class="dict-form">
+            <input id="dictSrcInput" class="input" type="text" maxlength="50" placeholder="원본 (예: ㅇㅈ, OBS)" aria-label="원본 단어">
+            <input id="dictDstInput" class="input" type="text" maxlength="100" placeholder="발음 (예: 인정, 오비에스)" aria-label="치환할 발음">
+            <button class="btn btn-secondary" type="submit">추가</button>
+          </form>
+          <div id="dictError" class="callout callout-error" hidden role="alert"></div>
+          <ul id="dictList" class="dict-list"></ul>
+        </article>
+      </div>
+
+      <!-- Card 4: OBS 연동 & 출력·속도·단축키 설정 (접이식) -->
+      <details id="obsSetupDetails" class="card settings-details" open>
+        <summary class="settings-summary">
+          <span class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/>
+              <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/>
+              <circle cx="12" cy="12" r="2"/>
+              <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/>
+              <path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/>
+            </svg>
+            <h2>OBS 연동 · 출력 · 자막 스타일 · 단축키 설정</h2>
+          </span>
+          <span id="overlayConnText" class="status-label status-muted">○ OBS 미연결</span>
+        </summary>
+
+        <div class="settings-body">
+          <div class="field-row">
+            <label class="field-label" for="overlayUrlInput">OBS 브라우저 소스 주소</label>
+            <div class="copy-group">
+              <input id="overlayUrlInput" class="input mono" type="text" readonly value="">
+              <button id="copyOverlayBtn" class="btn btn-secondary" type="button">주소 복사</button>
+            </div>
+          </div>
+
+          <div class="overlay-style-grid">
+            <label class="field-row">
+              <span class="field-label">자막 위치</span>
+              <select id="overlayPosSelect" class="select select-sm">
+                <option value="bottom">하단</option>
+                <option value="center">중앙</option>
+                <option value="top">상단</option>
+              </select>
+            </label>
+            <label class="field-row">
+              <span class="field-label">자막 크기</span>
+              <select id="overlaySizeSelect" class="select select-sm">
+                <option value="sm">작게</option>
+                <option value="md">보통</option>
+                <option value="lg">크게</option>
+              </select>
+            </label>
+            <label class="field-row">
+              <span class="field-label">배경 투명도</span>
+              <div class="range-inline">
+                <input id="overlayBgRange" class="range" type="range" min="0" max="100" step="5" value="78">
+                <span id="overlayBgVal" class="range-val mono">78%</span>
+              </div>
+            </label>
+          </div>
+
+          <div class="switch-row">
+            <label class="switch-label" for="overlayCaptionToggle">OBS 화면에 자막 표시</label>
+            <input id="overlayCaptionToggle" type="checkbox" role="switch" class="switch" checked>
+          </div>
+
+          <div class="switch-row">
+            <label class="switch-label" for="overlayAudioToggle">브라우저 소스로 소리 보내기</label>
+            <input id="overlayAudioToggle" type="checkbox" role="switch" class="switch">
+          </div>
+
+          <div class="field-row">
+            <label class="field-label" for="outputSelect">가상 케이블 / 출력 장치</label>
+            <div class="output-controls">
+              <select id="outputSelect" class="select select-flex" aria-label="출력 장치"></select>
+              <button id="outputRefreshBtn" class="btn btn-secondary btn-sm" type="button">새로고침</button>
+            </div>
+          </div>
+
+          <div class="switch-row">
+            <label class="switch-label" for="monitorToggle">내 귀로도 듣기 (모니터링)</label>
+            <input id="monitorToggle" type="checkbox" role="switch" class="switch">
+          </div>
+
+          <div class="range-row">
+            <label class="field-label" for="monitorVolume">모니터링 볼륨</label>
+            <input id="monitorVolume" class="range" type="range" min="0" max="100" step="5" value="80">
+            <span id="monitorVolumeVal" class="range-val mono">80%</span>
+          </div>
+
+          <div class="range-row">
+            <label class="field-label" for="speedRange">말하기 속도</label>
+            <input id="speedRange" class="range" type="range" min="0.85" max="1.25" step="0.05" value="1.00">
+            <span id="speedVal" class="range-val mono">1.00x</span>
+          </div>
+
+          <div class="callout callout-warn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
+              <path d="M12 9v4"/>
+              <path d="M12 17h.01"/>
+            </svg>
+            <span>OBS에서 브라우저 소스와 가상 케이블을 둘 다 쓰면 소리가 두 번 들어가요.</span>
+          </div>
+
+          <div id="hotkeyWrap" class="hotkey-wrap" hidden>
+            <span class="field-label">글로벌 단축키</span>
+            <ul id="hotkeyList" class="hotkey-list"></ul>
+            <form id="hotkeyEditForm" class="hotkey-form">
+              <select id="hotkeyTargetSelect" class="select select-sm" aria-label="변경할 단축키"></select>
+              <input id="hotkeyComboInput" class="input mono" type="text" placeholder="예: Ctrl+Shift+S" aria-label="새 단축키 조합">
+              <button class="btn btn-secondary btn-sm" type="submit">변경</button>
+            </form>
+            <div id="hotkeyError" class="callout callout-error" hidden role="alert"></div>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
