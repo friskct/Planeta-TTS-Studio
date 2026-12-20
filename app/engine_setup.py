@@ -21,9 +21,12 @@ TOOLS_DIR = ROOT_DIR / "tools"
 
 REPO_ID = "lj1995/GPT-SoVITS-windows-package"
 ARCHIVE = "GPT-SoVITS-v2pro-20250604-nvidia50.7z"
+ARCHIVE_SIZE = 8835144925
+ARCHIVE_SHA256 = "97b4edcd451c42357db7e26e6c1c877ca5d85144fe97beaff6d7005d35bee008"
 ARCHIVE_URL = f"https://huggingface.co/{REPO_ID}/resolve/main/{ARCHIVE}"
 TREE_URL = f"https://huggingface.co/api/models/{REPO_ID}/tree/main"
-SEVENZR_URL = "https://www.7-zip.org/a/7zr.exe"
+SEVENZR_URL = "https://github.com/ip7z/7zip/releases/download/24.09/7zr.exe"
+SEVENZR_SHA256 = "d2c0045523cf053a6b43f9315e9672fc2535f06aeadd4ffa53c729cd8b2b6dfe"
 SEVENZR_PATH = TOOLS_DIR / "7zr.exe"
 MARKER = PKG_DIR / ".planeta_ok"
 
@@ -146,13 +149,22 @@ def _sha256_file(path: Path) -> str:
 
 def _ensure_7zr() -> Path:
     if SEVENZR_PATH.is_file():
-        return SEVENZR_PATH
+        if _sha256_file(SEVENZR_PATH) == SEVENZR_SHA256:
+            return SEVENZR_PATH
+        print("[안내] 기존 7zr.exe 해시가 일치하지 않아 다시 내려받을게요.", flush=True)
+        SEVENZR_PATH.unlink(missing_ok=True)
     TOOLS_DIR.mkdir(parents=True, exist_ok=True)
     tmp = SEVENZR_PATH.with_suffix(".tmp")
     print("[엔진] 압축 해제 도구(7zr.exe)를 내려받는 중...", flush=True)
-    req = urllib.request.Request(SEVENZR_URL, headers={"User-Agent": "PlanetaTTSStudio/1.0"})
+    req = urllib.request.Request(SEVENZR_URL, headers={"User-Agent": "PlanetaTTSStudio/1.1.1"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         tmp.write_bytes(resp.read())
+    actual_sha = _sha256_file(tmp)
+    if actual_sha != SEVENZR_SHA256:
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"압축 해제 도구(7zr.exe) 무결성 검증 실패 ({actual_sha[:12]} != {SEVENZR_SHA256[:12]})."
+        )
     os.replace(tmp, SEVENZR_PATH)
     return SEVENZR_PATH
 
@@ -204,7 +216,20 @@ def main() -> int:
         )
         return 1
 
-    expected_size, expected_sha = _fetch_meta()
+    expected_size = ARCHIVE_SIZE
+    expected_sha = ARCHIVE_SHA256
+    remote_size, remote_sha = _fetch_meta()
+    if remote_sha and remote_sha != ARCHIVE_SHA256:
+        print(
+            f"[경고] 원격 엔진 파일 해시가 고정값과 달라요({remote_sha[:12]} != {ARCHIVE_SHA256[:12]}). "
+            "보안을 위해 고정된 SHA-256 기준으로만 검증합니다.",
+            flush=True,
+        )
+    elif remote_size and remote_size != ARCHIVE_SIZE:
+        print(
+            f"[경고] 원격 엔진 파일 크기가 고정값과 달라요({remote_size} != {ARCHIVE_SIZE}).",
+            flush=True,
+        )
     part_path = DOWNLOAD_DIR / f"{ARCHIVE}.part"
     archive_path = DOWNLOAD_DIR / ARCHIVE
 

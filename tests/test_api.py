@@ -150,6 +150,8 @@ def test_engine_setup_rechecks_corrupt_archive_and_deletes_on_extract_fail(tmp_p
     good_bytes = b"good-archive"
     import hashlib
     good_sha = hashlib.sha256(good_bytes).hexdigest()
+    monkeypatch.setattr(engine_setup, "ARCHIVE_SIZE", len(good_bytes))
+    monkeypatch.setattr(engine_setup, "ARCHIVE_SHA256", good_sha)
     monkeypatch.setattr(engine_setup, "_fetch_meta", lambda: (len(good_bytes), good_sha))
 
     redownloaded = []
@@ -259,3 +261,64 @@ def test_ws_overlay_sends_initial_style(tmp_path, monkeypatch):
     finally:
         broadcaster._settings = orig_settings
         broadcaster.settings_path = orig_path
+
+
+def test_security_blocks_evil_host_and_cross_origin_post():
+    r_ok = client.get("/", headers={"host": "127.0.0.1:8780"})
+    assert r_ok.status_code == 200
+    assert r_ok.headers.get("x-content-type-options") == "nosniff"
+    assert "script-src 'self'" in r_ok.headers.get("content-security-policy", "")
+
+    r_host = client.get("/", headers={"host": "evil.example:8780"})
+    assert r_host.status_code == 403
+
+    r_origin = client.post(
+        "/api/broadcast/stop",
+        headers={"host": "127.0.0.1:8780", "origin": "https://evil.example"},
+    )
+    assert r_origin.status_code == 403
+
+    r_site = client.post(
+        "/api/broadcast/stop",
+        headers={"host": "127.0.0.1:8780", "sec-fetch-site": "cross-site"},
+    )
+    assert r_site.status_code == 403
+
+    r_same = client.post(
+        "/api/broadcast/stop",
+        headers={"host": "127.0.0.1:8780", "origin": "http://127.0.0.1:8780"},
+    )
+    assert r_same.status_code == 200
+
+
+def test_security_blocks_cross_origin_websocket():
+    import pytest
+    from starlette.websockets import WebSocketDisconnect
+
+    for path in ("/ws/overlay", "/ws/broadcast", "/ws/level"):
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect(path, headers={"origin": "https://evil.example"}) as ws:
+                ws.receive_text()
+
+
+def test_ensure_7zr_rejects_bad_sha256(tmp_path, monkeypatch):
+    import io
+    import pytest
+    from app import engine_setup
+
+    class FakeResp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    tools = tmp_path / "tools"
+    target = tools / "7zr.exe"
+    monkeypatch.setattr(engine_setup, "TOOLS_DIR", tools)
+    monkeypatch.setattr(engine_setup, "SEVENZR_PATH", target)
+    monkeypatch.setattr(engine_setup.urllib.request, "urlopen", lambda req, timeout=30: FakeResp(b"tampered"))
+
+    with pytest.raises(RuntimeError, match="무결성 검증 실패"):
+        engine_setup._ensure_7zr()
+    assert not target.exists()

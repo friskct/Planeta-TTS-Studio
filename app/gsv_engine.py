@@ -204,6 +204,7 @@ def spawn(
 def _resolve_voice_meta(voice_dir: Path, raw: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
+    root_dir = voice_dir.resolve()
     meta = dict(raw)
     for key in ("gpt_path", "sovits_path"):
         stored = meta.get(key)
@@ -211,12 +212,11 @@ def _resolve_voice_meta(voice_dir: Path, raw: dict[str, Any]) -> dict[str, Any] 
             return None
         p = Path(str(stored))
         if not p.is_absolute():
-            resolved = (voice_dir / p).resolve()
-        elif p.is_file():
-            resolved = p.resolve()
+            resolved = (root_dir / p).resolve()
         else:
-            resolved = (voice_dir / p.name).resolve()
-        if not resolved.is_file():
+            cand = p.resolve()
+            resolved = cand if cand.is_relative_to(root_dir) and cand.is_file() else (root_dir / p.name).resolve()
+        if not resolved.is_relative_to(root_dir) or not resolved.is_file():
             return None
         meta[key] = str(resolved)
     return meta

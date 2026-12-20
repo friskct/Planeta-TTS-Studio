@@ -158,3 +158,19 @@ def test_rename_and_delete_voice(tmp_path, monkeypatch):
     assert gsv_engine.delete_voice("voice_2") is True
     assert not vdir.exists()
     assert gsv_engine.delete_voice("voice_2") is False
+
+
+def test_load_voice_blocks_external_absolute_path(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr(gsv_engine, "MODELS_DIR", tmp_path)
+    outside = tmp_path / "outside.ckpt"
+    outside.write_bytes(b"evil")
+    vdir = tmp_path / "voice_ext"
+    vdir.mkdir()
+    (vdir / "s.pth").write_bytes(b"s")
+    (vdir / "voice.json").write_text(
+        json.dumps({"id": "voice_ext", "name": "외부경로", "gpt_path": str(outside.resolve()), "sovits_path": "s.pth"}),
+        encoding="utf-8",
+    )
+    assert gsv_engine.load_voice("voice_ext") is None

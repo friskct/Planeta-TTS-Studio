@@ -5,10 +5,11 @@ import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlparse
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -100,6 +101,89 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Planeta TTS Studio", lifespan=lifespan)
+
+_ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
+_STATE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_CSP_APP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; "
+    "media-src 'self' blob:; "
+    "connect-src 'self' ws: wss:; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'"
+)
+_CSP_OVERLAY = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; "
+    "media-src 'self' blob:; "
+    "connect-src 'self' ws: wss:; "
+    "base-uri 'self'"
+)
+
+
+def _strip_port(host: str) -> str:
+    h = host.strip().lower()
+    if h.startswith("["):
+        end = h.find("]")
+        return h[1:end] if end > 0 else h
+    return h.split(":", 1)[0]
+
+
+def _is_allowed_host(host: str | None, client_host: str | None) -> bool:
+    if not host:
+        return False
+    bare = _strip_port(host)
+    if bare in _ALLOWED_HOSTS:
+        return True
+    # Allow Starlette TestClient default host in automated tests only.
+    if client_host == "testclient" and bare == "testserver":
+        return True
+    return False
+
+
+def _is_allowed_origin(origin: str | None, sec_fetch_site: str | None) -> bool:
+    if (sec_fetch_site or "").strip().lower() == "cross-site":
+        return False
+    if not origin:
+        return True
+    parsed = urlparse(origin)
+    return parsed.scheme in ("http", "https") and (parsed.hostname or "").lower() in _ALLOWED_HOSTS
+
+
+async def _authorize_ws(websocket: WebSocket) -> bool:
+    host = websocket.headers.get("host")
+    origin = websocket.headers.get("origin")
+    fetch_site = websocket.headers.get("sec-fetch-site")
+    client_host = websocket.client.host if websocket.client else None
+    if not _is_allowed_host(host, client_host) or not _is_allowed_origin(origin, fetch_site):
+        await websocket.close(code=1008)
+        return False
+    return True
+
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    host = request.headers.get("host")
+    client_host = request.client.host if request.client else None
+    if not _is_allowed_host(host, client_host):
+        return JSONResponse(status_code=403, content={"detail": "허용되지 않은 Host 요청이에요."})
+
+    if request.method in _STATE_METHODS:
+        origin = request.headers.get("origin")
+        fetch_site = request.headers.get("sec-fetch-site")
+        if not _is_allowed_origin(origin, fetch_site):
+            return JSONResponse(status_code=403, content={"detail": "외부 출처 요청은 차단됐어요."})
+
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    csp = _CSP_OVERLAY if request.url.path == "/overlay" else _CSP_APP
+    response.headers.setdefault("Content-Security-Policy", csp)
+    return response
 
 
 @app.get("/api/diagnostics")
@@ -195,6 +279,8 @@ async def delete_recorded_audio(sentence_id: str) -> dict[str, Any]:
 
 @app.websocket("/ws/level")
 async def ws_level(websocket: WebSocket) -> None:
+    if not await _authorize_ws(websocket):
+        return
     await websocket.accept()
     try:
         while True:
@@ -211,6 +297,8 @@ async def get_overlay() -> FileResponse:
 
 @app.websocket("/ws/overlay")
 async def ws_overlay(websocket: WebSocket) -> None:
+    if not await _authorize_ws(websocket):
+        return
     await websocket.accept()
     broadcast.hub.add(websocket)
     broadcaster.notify_state()
@@ -228,6 +316,8 @@ async def ws_overlay(websocket: WebSocket) -> None:
 
 @app.websocket("/ws/broadcast")
 async def ws_broadcast(websocket: WebSocket) -> None:
+    if not await _authorize_ws(websocket):
+        return
     await websocket.accept()
     broadcast.state_hub.add(websocket)
     try:
