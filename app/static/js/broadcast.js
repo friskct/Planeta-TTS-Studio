@@ -104,10 +104,18 @@ async function copyOverlayUrl() {
 
 export async function loadOutputDevices(refresh = false) {
   try {
-    const url = refresh ? "/api/devices/output?refresh=1" : "/api/devices/output";
-    const res = await fetch(url);
-    const data = await res.json();
-    state.outputDevices = data.devices || [];
+    let selectedName = null;
+    if (refresh) {
+      const res = await fetch("/api/devices/refresh", { method: "POST" });
+      const data = await res.json();
+      state.outputDevices = data.output_devices || [];
+      selectedName = data.selected_output_name;
+    } else {
+      const res = await fetch("/api/devices/output");
+      const data = await res.json();
+      state.outputDevices = data.devices || [];
+      selectedName = data.selected_name;
+    }
     el.outputSelect.innerHTML = "";
     const noneOpt = document.createElement("option");
     noneOpt.value = "";
@@ -120,7 +128,7 @@ export async function loadOutputDevices(refresh = false) {
       if (d.virtual) label += " (가상 케이블)";
       else if (d.default) label += " (기본)";
       opt.textContent = label;
-      if (data.selected_name && d.name === data.selected_name) opt.selected = true;
+      if (selectedName && d.name === selectedName) opt.selected = true;
       el.outputSelect.appendChild(opt);
     }
   } catch {

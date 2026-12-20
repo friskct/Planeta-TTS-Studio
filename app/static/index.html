@@ -205,6 +205,15 @@
           </div>
         </div>
         <div id="trainPrereqWarn" class="callout callout-warn" hidden></div>
+        <div class="mic-controls">
+          <button id="purgeWavsBtn" class="btn btn-secondary btn-sm btn-danger-ghost" type="button">원본 녹음 정리 (감정 클립만 보존)</button>
+          <span id="purgeConfirmWrap" class="mic-controls" hidden>
+            <span class="helper-text">감정 대표(최대 5개) 외 원본 WAV를 삭제할까요?</span>
+            <button id="purgeConfirmBtn" class="btn btn-danger btn-sm" type="button">삭제 확인</button>
+            <button id="purgeCancelBtn" class="btn btn-secondary btn-sm" type="button">취소</button>
+          </span>
+        </div>
+        <div id="purgeWavsMsg" class="feedback" hidden role="status"></div>
       </article>
 
       <article class="card">

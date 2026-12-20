@@ -1,4 +1,5 @@
 import { el, state } from "./dom.js";
+import { renderCurrent } from "./record.js";
 
 let switchTabRef = () => {};
 let onRestartEngineRef = () => {};
@@ -443,6 +444,30 @@ async function activateVoice(voiceId, msgEl, goBroadcast) {
   }
 }
 
+async function purgeTrainingWavs() {
+  try {
+    const res = await fetch("/api/record/purge-training-wavs", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) {
+      el.purgeWavsMsg.className = "feedback feedback-error";
+      el.purgeWavsMsg.textContent = "⚠ " + (data.detail || "원본 녹음을 정리하지 못했어요.");
+      el.purgeWavsMsg.hidden = false;
+      return;
+    }
+    el.purgeConfirmWrap.hidden = true;
+    state.done = new Set(data.done || []);
+    renderCurrent();
+    el.purgeWavsMsg.className = "feedback feedback-ok";
+    el.purgeWavsMsg.textContent = `✓ 학습용 원본 ${data.deleted_count}개 삭제 완료 (감정 클립 ${data.kept_count}개 보존)`;
+    el.purgeWavsMsg.hidden = false;
+    await pollTrain();
+  } catch {
+    el.purgeWavsMsg.className = "feedback feedback-error";
+    el.purgeWavsMsg.textContent = "⚠ 서버와 연결할 수 없어요.";
+    el.purgeWavsMsg.hidden = false;
+  }
+}
+
 export function bindTrainEvents() {
   el.engineRestartBtn.addEventListener("click", () => onRestartEngineRef());
   el.trainStartBtn.addEventListener("click", startTraining);
@@ -450,4 +475,12 @@ export function bindTrainEvents() {
   el.trainPreviewBtn.addEventListener("click", () => previewVoice(state.trainResultVoiceId, el.trainResultMsg, el.trainPreviewBtn));
   el.trainApplyBtn.addEventListener("click", () => activateVoice(state.trainResultVoiceId, el.trainResultMsg, true));
   el.useBaseVoiceBtn.addEventListener("click", () => activateVoice(null, el.voiceListMsg, false));
+  el.purgeWavsBtn.addEventListener("click", () => {
+    el.purgeWavsMsg.hidden = true;
+    el.purgeConfirmWrap.hidden = false;
+  });
+  el.purgeCancelBtn.addEventListener("click", () => {
+    el.purgeConfirmWrap.hidden = true;
+  });
+  el.purgeConfirmBtn.addEventListener("click", purgeTrainingWavs);
 }

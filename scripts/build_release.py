@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DIST_DIR = ROOT_DIR / "dist"
-ZIP_NAME = "Planeta-TTS-Studio-v1.1.1.zip"
+ZIP_NAME = "Planeta-TTS-Studio-v1.1.2.zip"
 ZIP_ROOT = "Planeta-TTS-Studio"
 
 REQUIRED_FILES = [

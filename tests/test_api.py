@@ -183,11 +183,72 @@ def test_device_refresh_skipped_while_playing(monkeypatch):
     monkeypatch.setattr(rec_mod.sd, "_initialize", lambda: called.append("init"))
     monkeypatch.setattr(broadcaster, "is_playing", lambda: True)
 
-    res_in = client.get("/api/devices/input?refresh=1")
-    res_out = client.get("/api/devices/output?refresh=1")
-    assert res_in.status_code == 200
-    assert res_out.status_code == 200
+    res_get_in = client.get("/api/devices/input?refresh=1")
+    res_get_out = client.get("/api/devices/output?refresh=1")
+    res_post = client.post("/api/devices/refresh")
+    assert res_get_in.status_code == 200
+    assert res_get_out.status_code == 200
+    assert res_post.status_code == 200
     assert called == []
+
+
+def test_get_api_blocks_cross_origin_and_sets_corp():
+    r_ok = client.get("/api/devices/input", headers={"host": "127.0.0.1:8780"})
+    assert r_ok.status_code == 200
+    assert r_ok.headers.get("cross-origin-resource-policy") == "same-origin"
+
+    r_site = client.get(
+        "/api/record/audio/emo_calm",
+        headers={"host": "127.0.0.1:8780", "sec-fetch-site": "cross-site"},
+    )
+    assert r_site.status_code == 403
+
+    r_origin = client.get(
+        "/api/devices/input",
+        headers={"host": "127.0.0.1:8780", "origin": "https://evil.example"},
+    )
+    assert r_origin.status_code == 403
+
+
+def test_api_does_not_expose_voice_absolute_paths(tmp_path, monkeypatch):
+    import json
+    from app import gsv_engine
+
+    monkeypatch.setattr(gsv_engine, "MODELS_DIR", tmp_path)
+    vdir = tmp_path / "v_pub"
+    vdir.mkdir()
+    (vdir / "g.ckpt").write_bytes(b"g")
+    (vdir / "s.pth").write_bytes(b"s")
+    (vdir / "voice.json").write_text(
+        json.dumps({"id": "v_pub", "name": "공개확인", "gpt_path": "g.ckpt", "sovits_path": "s.pth"}),
+        encoding="utf-8",
+    )
+    res = client.get("/api/train/status")
+    assert res.status_code == 200
+    voices = res.json()["voices"]
+    assert voices == [{"id": "v_pub", "name": "공개확인", "created": None}]
+
+
+def test_purge_training_wavs_endpoint(tmp_path, monkeypatch):
+    import numpy as np
+    from app.recorder import SAMPLE_RATE, recorder, save_progress, save_wav
+    from app.trainer import trainer
+
+    monkeypatch.setattr(recorder, "data_dir", tmp_path)
+    monkeypatch.setattr(trainer, "status", lambda: {"running": False})
+    wavs = tmp_path / "wavs"
+    save_wav(wavs / "emo_calm.wav", np.zeros(SAMPLE_RATE * 4, dtype=np.float32), SAMPLE_RATE)
+    save_wav(wavs / "ko_001.wav", np.zeros(SAMPLE_RATE * 2, dtype=np.float32), SAMPLE_RATE)
+    save_progress({"current_index": 0, "done": ["emo_calm", "ko_001"], "device_name": None}, tmp_path)
+
+    res = client.post("/api/record/purge-training-wavs")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["deleted_count"] == 1
+    assert body["kept_count"] == 1
+    assert body["done"] == ["emo_calm"]
+    assert (wavs / "emo_calm.wav").is_file()
+    assert not (wavs / "ko_001.wav").exists()
 
 
 def test_es_module_js_served_with_javascript_mime():

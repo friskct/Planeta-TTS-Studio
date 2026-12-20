@@ -21,6 +21,22 @@ def test_gsv_server_stream_roundtrip(tmp_path):
     srv.start()
     try:
         assert srv.wait_ready(timeout=180.0), f"GSV server failed: {srv.error}"
+        # Security checks: unauthenticated request & /control must be rejected with 403.
+        import urllib.error
+        import urllib.request
+
+        with pytest.raises(urllib.error.HTTPError) as exc_no_tok:
+            urllib.request.urlopen(f"{srv.base_url}/openapi.json", timeout=5)
+        assert exc_no_tok.value.code == 403
+
+        req_ctrl = urllib.request.Request(
+            f"{srv.base_url}/control?command=exit",
+            headers={"X-Planeta-Token": srv._token},
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_ctrl:
+            urllib.request.urlopen(req_ctrl, timeout=5)
+        assert exc_ctrl.value.code == 403
+
         chunks = list(srv.stream("안녕하세요, 실시간 스트리밍 테스트입니다.", 1.0, ref_wav, prompt_text))
         total_samples = sum(len(c) for c in chunks)
         duration = total_samples / gsv_engine.GSV_SR
@@ -174,3 +190,14 @@ def test_load_voice_blocks_external_absolute_path(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     assert gsv_engine.load_voice("voice_ext") is None
+
+
+def test_public_voice_meta_strips_paths():
+    meta = gsv_engine.public_voice_meta({
+        "id": "v1",
+        "name": "내 목소리",
+        "created": "2026-12-21T08:00:00",
+        "gpt_path": r"C:\Users\secret\models\v1\g.ckpt",
+        "sovits_path": r"C:\Users\secret\models\v1\s.pth",
+    })
+    assert meta == {"id": "v1", "name": "내 목소리", "created": "2026-12-21T08:00:00"}

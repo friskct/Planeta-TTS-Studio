@@ -172,7 +172,7 @@ async def security_middleware(request: Request, call_next):
     if not _is_allowed_host(host, client_host):
         return JSONResponse(status_code=403, content={"detail": "허용되지 않은 Host 요청이에요."})
 
-    if request.method in _STATE_METHODS:
+    if request.method in _STATE_METHODS or request.url.path.startswith("/api/"):
         origin = request.headers.get("origin")
         fetch_site = request.headers.get("sec-fetch-site")
         if not _is_allowed_origin(origin, fetch_site):
@@ -181,6 +181,7 @@ async def security_middleware(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     csp = _CSP_OVERLAY if request.url.path == "/overlay" else _CSP_APP
     response.headers.setdefault("Content-Security-Policy", csp)
     return response
@@ -197,15 +198,25 @@ async def get_script() -> dict[str, Any]:
 
 
 @app.get("/api/devices/input")
-async def get_input_devices(refresh: bool = False) -> dict[str, Any]:
-    if refresh:
-        devices = await run_in_threadpool(recorder.refresh_devices, broadcaster.is_playing)
-    else:
-        devices = list_input_devices()
+async def get_input_devices() -> dict[str, Any]:
     return {
-        "devices": devices,
+        "devices": list_input_devices(),
         "selected_id": recorder.selected_id,
         "error": recorder.last_error,
+    }
+
+
+@app.post("/api/devices/refresh")
+async def refresh_audio_devices() -> dict[str, Any]:
+    await run_in_threadpool(recorder.refresh_devices, broadcaster.is_playing)
+    settings = broadcaster.state()["settings"]
+    return {
+        "ok": True,
+        "input_devices": list_input_devices(),
+        "selected_input_id": recorder.selected_id,
+        "input_error": recorder.last_error,
+        "output_devices": list_output_devices(),
+        "selected_output_name": settings.get("output_device_name"),
     }
 
 
@@ -273,6 +284,16 @@ async def delete_recorded_audio(sentence_id: str) -> dict[str, Any]:
         return await run_in_threadpool(recorder.delete_recording, sentence_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RecorderConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/record/purge-training-wavs")
+async def purge_training_wavs_endpoint() -> dict[str, Any]:
+    if trainer.status()["running"]:
+        raise HTTPException(status_code=409, detail="학습 중에는 원본 녹음을 정리할 수 없어요.")
+    try:
+        return await run_in_threadpool(recorder.purge_training_wavs)
     except RecorderConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -361,9 +382,7 @@ async def update_broadcast_settings(req: BroadcastSettingsRequest) -> dict[str, 
 
 
 @app.get("/api/devices/output")
-async def get_output_devices(refresh: bool = False) -> dict[str, Any]:
-    if refresh:
-        await run_in_threadpool(recorder.refresh_devices, broadcaster.is_playing)
+async def get_output_devices() -> dict[str, Any]:
     devices = list_output_devices()
     settings = broadcaster.state()["settings"]
     return {
@@ -399,7 +418,8 @@ async def get_train_status() -> dict[str, Any]:
     gpu_error = next((c["message"] for c in diag.get("checks", []) if c.get("level") == "error"), None)
     st = trainer.status()
     bc_settings = broadcaster.state()["settings"]
-    active_voice = gsv_engine.load_voice(bc_settings.get("active_voice"))
+    active_voice = gsv_engine.public_voice_meta(gsv_engine.load_voice(bc_settings.get("active_voice")))
+    voices = [v for v in (gsv_engine.public_voice_meta(raw) for raw in gsv_engine.list_voices()) if v is not None]
     return {
         **st,
         "data": summary,
@@ -410,7 +430,7 @@ async def get_train_status() -> dict[str, Any]:
             "error": gsv_engine.server.error,
         },
         "active_voice": active_voice,
-        "voices": gsv_engine.list_voices(),
+        "voices": voices,
     }
 
 
@@ -469,7 +489,11 @@ async def activate_voice(req: VoiceIdRequest) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except gsv_engine.GsvError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return {"ok": True, "settings": saved, "active_voice": gsv_engine.load_voice(saved.get("active_voice"))}
+    return {
+        "ok": True,
+        "settings": saved,
+        "active_voice": gsv_engine.public_voice_meta(gsv_engine.load_voice(saved.get("active_voice"))),
+    }
 
 
 @app.patch("/api/voices/{voice_id}")
@@ -479,7 +503,7 @@ async def rename_voice_endpoint(voice_id: str, req: VoiceRenameRequest) -> dict[
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     broadcaster.notify_state()
-    return {"ok": True, "voice": voice}
+    return {"ok": True, "voice": gsv_engine.public_voice_meta(voice)}
 
 
 @app.delete("/api/voices/{voice_id}")

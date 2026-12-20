@@ -776,7 +776,7 @@ class Broadcaster:
                 "recorded": rp is not None,
                 "valid": is_valid_ref_wav(rp),
             })
-        active_voice = gsv_engine.load_voice(settings.get("active_voice"))
+        active_voice = gsv_engine.public_voice_meta(gsv_engine.load_voice(settings.get("active_voice")))
         return {
             "queue": queue,
             "current": current,

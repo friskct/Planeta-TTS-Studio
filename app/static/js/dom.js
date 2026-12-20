@@ -158,6 +158,11 @@ export const el = {
   voiceEmpty: $("voiceEmpty"),
   voiceList: $("voiceList"),
   voiceListMsg: $("voiceListMsg"),
+  purgeWavsBtn: $("purgeWavsBtn"),
+  purgeConfirmWrap: $("purgeConfirmWrap"),
+  purgeConfirmBtn: $("purgeConfirmBtn"),
+  purgeCancelBtn: $("purgeCancelBtn"),
+  purgeWavsMsg: $("purgeWavsMsg"),
 };
 
 export function diagPrefix(level) {

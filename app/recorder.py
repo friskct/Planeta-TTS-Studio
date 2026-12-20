@@ -442,6 +442,39 @@ class Recorder:
         write_metadata(done, self.script, self.data_dir)
         return {"ok": True, "sentence_id": sentence_id, "done": done}
 
+    def purge_training_wavs(self) -> dict[str, Any]:
+        if self.is_recording:
+            raise RecorderConflict("녹음 중에는 원본 녹음을 정리할 수 없어요.")
+        wavs_dir = self.data_dir / "wavs"
+        kept_ids: set[str] = set()
+        deleted_count = 0
+        kept_count = 0
+
+        for sid, meta in self.sentences_by_id.items():
+            wav_path = wavs_dir / f"{sid}.wav"
+            if meta.get("category") == "감정 대표":
+                if wav_path.is_file():
+                    kept_ids.add(sid)
+                    kept_count += 1
+                continue
+            if wav_path.is_file():
+                wav_path.unlink(missing_ok=True)
+                _REF_VALID_CACHE.pop(str(wav_path.resolve()), None)
+                deleted_count += 1
+
+        def _keep_emo_only(prog: dict[str, Any]) -> None:
+            prog["done"] = [sid for sid in prog["done"] if sid in kept_ids]
+
+        prog = update_progress(_keep_emo_only, self.data_dir)
+        done = prog["done"]
+        write_metadata(done, self.script, self.data_dir)
+        return {
+            "ok": True,
+            "deleted_count": deleted_count,
+            "kept_count": kept_count,
+            "done": done,
+        }
+
     def get_wav_path(self, sentence_id: str) -> Path | None:
         if sentence_id not in self.sentences_by_id:
             return None

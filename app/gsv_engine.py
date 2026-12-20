@@ -4,6 +4,7 @@ import ctypes
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -155,9 +156,30 @@ def _port_in_use(host: str, port: int) -> bool:
 def _pick_free_port(preferred: int = GSV_PORT) -> int:
     if not _port_in_use(GSV_HOST, preferred):
         return preferred
+    return _pick_ephemeral_port()
+
+
+def _pick_ephemeral_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind((GSV_HOST, 0))
         return int(sock.getsockname()[1])
+
+
+def _rel_log_path(log_path: Path) -> str:
+    try:
+        return str(log_path.resolve().relative_to(ROOT_DIR.resolve()))
+    except ValueError:
+        return log_path.name
+
+
+def public_voice_meta(voice: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not isinstance(voice, dict):
+        return None
+    return {
+        "id": voice.get("id"),
+        "name": voice.get("name"),
+        "created": voice.get("created"),
+    }
 
 
 def spawn(
@@ -339,10 +361,17 @@ class GsvServer:
         self._stream_aborted = False
         self._last_ref: tuple[str, int] | None = None
         self._port: int = GSV_PORT
+        self._token: str = ""
 
     @property
     def base_url(self) -> str:
         return f"http://{GSV_HOST}:{self._port}"
+
+    def _auth_headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
+        headers = {"X-Planeta-Token": self._token} if self._token else {}
+        if extra:
+            headers.update(extra)
+        return headers
 
     def set_voice_provider(self, fn: Any) -> None:
         self._active_voice_provider = fn
@@ -374,7 +403,8 @@ class GsvServer:
                 return
             if self._state == "ready" and self._proc is not None and self._proc.poll() is None:
                 return
-            self._port = _pick_free_port(GSV_PORT)
+            self._port = _pick_ephemeral_port()
+            self._token = secrets.token_urlsafe(32)
             self._gen += 1
             gen = self._gen
             self._state = "starting"
@@ -390,11 +420,12 @@ class GsvServer:
         try:
             yaml_path = _write_infer_yaml(ENGINE_DATA_DIR / "tts_infer.yaml")
             log_path = LOGS_DIR / "engine.log"
+            worker_path = Path(__file__).resolve().parent / "gsv_worker.py"
             proc, log_file = spawn(
                 [
                     str(ENGINE_PYTHON),
                     "-s",
-                    "api_v2.py",
+                    str(worker_path),
                     "-a",
                     GSV_HOST,
                     "-p",
@@ -404,6 +435,7 @@ class GsvServer:
                 ],
                 cwd=PKG_DIR,
                 log_path=log_path,
+                env={"PLANETA_GSV_TOKEN": self._token},
             )
             with self._lock:
                 if self._gen != gen:
@@ -428,13 +460,13 @@ class GsvServer:
                         return
                 if proc.poll() is not None:
                     raise GsvError(
-                        f"음성 엔진 서버가 종료됐어요(코드 {proc.returncode}). 로그: {log_path}"
+                        f"음성 엔진 서버가 종료됐어요(코드 {proc.returncode}). 로그: {_rel_log_path(log_path)}"
                     )
                 if self._ping():
                     break
                 time.sleep(0.6)
             else:
-                raise GsvError(f"음성 엔진 서버 응답 시간이 초과됐어요. 로그: {log_path}")
+                raise GsvError(f"음성 엔진 서버 응답 시간이 초과됐어요. 로그: {_rel_log_path(log_path)}")
 
             with self._lock:
                 if self._gen != gen:
@@ -472,7 +504,7 @@ class GsvServer:
                 if self._gen != gen:
                     return
                 if proc.poll() is not None:
-                    raise GsvError(f"음성 엔진 서버가 종료됐어요(코드 {proc.returncode}). 로그: {log_path}")
+                    raise GsvError(f"음성 엔진 서버가 종료됐어요(코드 {proc.returncode}). 로그: {_rel_log_path(log_path)}")
                 self._state = "ready"
         except Exception as exc:
             is_current = False
@@ -493,7 +525,8 @@ class GsvServer:
 
     def _ping(self) -> bool:
         try:
-            with urllib.request.urlopen(f"{self.base_url}/openapi.json", timeout=1.5) as resp:
+            req = urllib.request.Request(f"{self.base_url}/openapi.json", headers=self._auth_headers())
+            with urllib.request.urlopen(req, timeout=1.5) as resp:
                 return resp.status == 200
         except Exception:
             return False
@@ -548,7 +581,11 @@ class GsvServer:
         ):
             qs = urllib.parse.urlencode({"weights_path": path})
             try:
-                with urllib.request.urlopen(f"{self.base_url}{endpoint}?{qs}", timeout=60) as resp:
+                req = urllib.request.Request(
+                    f"{self.base_url}{endpoint}?{qs}",
+                    headers=self._auth_headers(),
+                )
+                with urllib.request.urlopen(req, timeout=60) as resp:
                     if resp.status != 200:
                         raise GsvError(f"모델 전환 실패 ({endpoint}): HTTP {resp.status}")
             except urllib.error.HTTPError as exc:
@@ -586,7 +623,11 @@ class GsvServer:
         if self._last_ref is not None and self._last_ref[0] == resolved and self._last_ref[1] != mtime_ns:
             qs = urllib.parse.urlencode({"refer_audio_path": resolved})
             try:
-                with urllib.request.urlopen(f"{self.base_url}/set_refer_audio?{qs}", timeout=30) as resp:
+                req = urllib.request.Request(
+                    f"{self.base_url}/set_refer_audio?{qs}",
+                    headers=self._auth_headers(),
+                )
+                with urllib.request.urlopen(req, timeout=30) as resp:
                     if resp.status != 200:
                         raise GsvError(f"참조 오디오 갱신 실패: HTTP {resp.status}")
             except urllib.error.HTTPError as exc:
@@ -622,7 +663,7 @@ class GsvServer:
         req = urllib.request.Request(
             f"{self.base_url}/tts",
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=self._auth_headers({"Content-Type": "application/json"}),
             method="POST",
         )
         with self._resp_lock:

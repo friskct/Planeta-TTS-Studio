@@ -294,11 +294,23 @@ export function connectLevelSocket() {
 
 export async function loadDevices(refresh = false) {
   try {
-    const url = refresh ? "/api/devices/input?refresh=1" : "/api/devices/input";
-    const res = await fetch(url);
-    const data = await res.json();
+    let devices = [];
+    let selectedId = null;
+    let errMsg = null;
+    if (refresh) {
+      const res = await fetch("/api/devices/refresh", { method: "POST" });
+      const data = await res.json();
+      devices = data.input_devices || [];
+      selectedId = data.selected_input_id;
+      errMsg = data.input_error;
+    } else {
+      const res = await fetch("/api/devices/input");
+      const data = await res.json();
+      devices = data.devices || [];
+      selectedId = data.selected_id;
+      errMsg = data.error;
+    }
     el.micSelect.innerHTML = "";
-    const devices = data.devices || [];
     if (!devices.length) {
       const opt = document.createElement("option");
       opt.value = "";
@@ -311,12 +323,12 @@ export async function loadDevices(refresh = false) {
         const opt = document.createElement("option");
         opt.value = String(d.id);
         opt.textContent = d.default ? `${d.name} (기본)` : d.name;
-        if (d.id === data.selected_id) opt.selected = true;
+        if (d.id === selectedId) opt.selected = true;
         el.micSelect.appendChild(opt);
       }
     }
-    if (data.error) {
-      el.micError.textContent = "⚠ " + data.error;
+    if (errMsg) {
+      el.micError.textContent = "⚠ " + errMsg;
       el.micError.hidden = false;
     } else {
       el.micError.hidden = true;

@@ -178,3 +178,23 @@ def test_delete_recording_and_rms_warning(tmp_path):
     assert rec.get_wav_path("ko_001") is None
     assert "ko_001" not in load_progress(tmp_path)["done"]
     assert not (tmp_path / "metadata.list").read_text(encoding="utf-8").strip()
+
+
+def test_purge_training_wavs_keeps_emotions(tmp_path):
+    rec = Recorder(data_dir=tmp_path)
+    wavs = tmp_path / "wavs"
+    save_wav(wavs / "emo_calm.wav", np.zeros(SAMPLE_RATE * 4, dtype=np.float32), SAMPLE_RATE)
+    save_wav(wavs / "emo_hype.wav", np.zeros(SAMPLE_RATE * 4, dtype=np.float32), SAMPLE_RATE)
+    save_wav(wavs / "ko_001.wav", np.zeros(SAMPLE_RATE * 2, dtype=np.float32), SAMPLE_RATE)
+    save_wav(wavs / "ko_002.wav", np.zeros(SAMPLE_RATE * 2, dtype=np.float32), SAMPLE_RATE)
+    save_progress({"current_index": 0, "done": ["emo_calm", "emo_hype", "ko_001", "ko_002"], "device_name": None}, tmp_path)
+
+    res = rec.purge_training_wavs()
+    assert res["ok"] is True
+    assert res["deleted_count"] == 2
+    assert res["kept_count"] == 2
+    assert set(res["done"]) == {"emo_calm", "emo_hype"}
+    assert (wavs / "emo_calm.wav").is_file()
+    assert (wavs / "emo_hype.wav").is_file()
+    assert not (wavs / "ko_001.wav").exists()
+    assert not (wavs / "ko_002.wav").exists()

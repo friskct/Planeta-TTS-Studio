@@ -19,14 +19,11 @@ echo   Planeta TTS Studio 시작 중...
 echo ================================================
 
 if not exist "%~dp0tools\uv.exe" (
-    echo [1/4] 처음 실행 준비 중입니다. 설치 도구^(uv^)를 내려받는 중...
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "$env:UV_INSTALL_DIR='%~dp0tools'; $env:UV_NO_MODIFY_PATH='1'; irm https://astral.sh/uv/install.ps1 | iex"
-    if not exist "%~dp0tools\uv.exe" (
-        echo.
-        echo [오류] 설치 도구를 내려받지 못했어요. 인터넷 연결을 확인하고 다시 실행해 주세요.
-        pause
-        exit /b 1
-    )
+    echo.
+    echo [오류] tools\uv.exe 파일을 찾을 수 없어요.
+    echo        백신 프로그램이 격리했는지 확인하거나, 공식 배포 ZIP에서 tools\uv.exe를 복구한 뒤 다시 실행해 주세요.
+    pause
+    exit /b 1
 )
 
 echo [2/4] 앱 실행 환경을 확인하고 있습니다. 몇 분 걸릴 수 있어요...

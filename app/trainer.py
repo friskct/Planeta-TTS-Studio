@@ -250,7 +250,7 @@ class Trainer:
         if self._stop_requested:
             raise InterruptedError("중지됨")
         if rc != 0:
-            raise RuntimeError(f"학습 중 문제가 생겼어요: {step_label}. 로그: {log_path}")
+            raise RuntimeError(f"학습 중 문제가 생겼어요: {step_label}. 로그: {gsv_engine._rel_log_path(log_path)}")
 
     def start(
         self,
@@ -406,7 +406,7 @@ class Trainer:
             if part_text.is_file():
                 part_text.unlink()
             if not lines_1a or not "".join(lines_1a).strip():
-                raise RuntimeError(f"학습 중 문제가 생겼어요: 발음 정렬 결과가 비어 있어요. 로그: {log_path}")
+                raise RuntimeError(f"학습 중 문제가 생겼어요: 발음 정렬 결과가 비어 있어요. 로그: {gsv_engine._rel_log_path(log_path)}")
             out_text.write_text("\n".join(lines_1a) + "\n", encoding="utf-8")
 
             env_1c = {
@@ -424,7 +424,7 @@ class Trainer:
                 sem_lines += part_sem.read_text(encoding="utf-8").strip("\n").split("\n")
                 part_sem.unlink()
             if len(sem_lines) < 2:
-                raise RuntimeError(f"학습 중 문제가 생겼어요: 시맨틱 토큰 결과가 비어 있어요. 로그: {log_path}")
+                raise RuntimeError(f"학습 중 문제가 생겼어요: 시맨틱 토큰 결과가 비어 있어요. 로그: {gsv_engine._rel_log_path(log_path)}")
             out_sem.write_text("\n".join(sem_lines) + "\n", encoding="utf-8")
             self._set_step("align", "done", "발음 정렬 완료")
 
@@ -496,7 +496,7 @@ class Trainer:
             sovits_src = _newest_matching(SOVITS_WEIGHT_DIR, f"{exp_name}*.pth", started_ts)
             gpt_src = _newest_matching(GPT_WEIGHT_DIR, f"{exp_name}*.ckpt", started_ts)
             if not sovits_src or not gpt_src:
-                raise RuntimeError(f"생성된 모델 가중치 파일을 찾지 못했어요. 로그: {log_path}")
+                raise RuntimeError(f"생성된 모델 가중치 파일을 찾지 못했어요. 로그: {gsv_engine._rel_log_path(log_path)}")
 
             voice_dir = MODELS_DIR / exp_name
             voice_dir.mkdir(parents=True, exist_ok=True)
@@ -568,7 +568,7 @@ class Trainer:
                 "progress": dict(self._progress) if self._progress else None,
                 "elapsed": round(elapsed, 1),
                 "error": self._error,
-                "result": dict(self._result) if self._result else None,
+                "result": gsv_engine.public_voice_meta(self._result),
             }
 
     def preview(self, voice_id: str, active_voice_id: str | None) -> bytes:
