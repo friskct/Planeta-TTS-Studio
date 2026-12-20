@@ -14,6 +14,8 @@ REQUIRED_FILES = [
     "uv.lock",
     ".python-version",
     "README.md",
+    "LICENSE",
+    "THIRD_PARTY_LICENSES.md",
     "tools/uv.exe",
 ]
 

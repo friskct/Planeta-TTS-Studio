@@ -115,6 +115,6 @@
 
 ## 오픈소스 크레딧 및 라이선스
 
-- **GPT-SoVITS** (`RVC-Boss/GPT-SoVITS`): MIT License
-- **uv** (`astral-sh/uv`): Apache-2.0 / MIT License
-- **7-Zip (`7zr.exe`)**: GNU LGPL
+- **Planeta TTS Studio**: [MIT License](LICENSE)
+- **서드파티 오픈소스 고지**: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+- 주요 구성 요소: **GPT-SoVITS** (`MIT`), **chinese-roberta-wwm-ext-large** (`Apache-2.0`), **chinese-hubert-base** (`MIT`), **ERes2NetV2** (`Apache-2.0`), **uv** (`Apache-2.0 / MIT`), **7-Zip (`7zr.exe`)** / **FFmpeg** (`GNU LGPL`)
