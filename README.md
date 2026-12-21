@@ -5,6 +5,14 @@
 
 ---
 
+## ⚡ 3줄 요약
+
+1. **[Planeta-TTS-Studio-v1.1.2.zip](https://github.com/friskct/Planeta-TTS-Studio/releases/download/v1.1.2/Planeta-TTS-Studio-v1.1.2.zip)** 받아서 **영문 폴더**(예: `C:\Planeta-TTS-Studio`)에 풀고 **`시작하기.bat`** 실행 *(파란 창 뜨면 `추가 정보 → 실행`, 최초 1회 엔진 자동 설치)*
+2. 앱에서 **1. 녹음(30문장↑)** → **2. 학습(`학습 시작` → `송출 적용`)**
+3. **3. 송출**에서 OBS 브라우저 소스 주소 복사해 OBS에 넣고, 대사 입력 후 **`Enter`** 누르면 끝!
+
+---
+
 ## 준비물
 
 - **운영체제**: Windows 10 또는 Windows 11 (64비트)
